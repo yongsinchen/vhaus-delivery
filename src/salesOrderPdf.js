@@ -258,6 +258,19 @@ function closing(doc, y0, order, co, fig, dry) {
   y += 6;
   if (!dry) rule(doc, y);
 
+  // Customer care (Company Settings) — its own row before Important Notes:
+  // red, bold, larger, on a light red band. Only when the company set a number.
+  const care = customerCareNote(co.customer_care);
+  if (care) {
+    const h = para(doc, care, X0 + PADX, y + 1.8, CONTENT_W - 2 * PADX, 8.25, { bold: true, color: RED }, true) + 3.6;
+    if (!dry) {
+      fill(doc, X0, y, CONTENT_W, h, [254, 242, 242]);
+      para(doc, care, X0 + PADX, y + 1.8, CONTENT_W - 2 * PADX, 8.25, { bold: true, color: RED });
+      rule(doc, y + h);
+    }
+    y += h;
+  }
+
   // Important Notes
   y += 1.5;
   if (!dry) txt(doc, "IMPORTANT NOTES", X0 + PADX, y, 7.5, { bold: true, color: SOFT });
@@ -270,13 +283,7 @@ function closing(doc, y0, order, co, fig, dry) {
     if (!dry) txt(doc, "•", X0 + PADX + 0.5, y, 6.75, { color: [156, 163, 175] });
     y += para(doc, n, X0 + PADX + 3, y, CONTENT_W - 2 * PADX - 3, 6.75, { color: SOFT }, dry);
   }
-  // Customer care line (Company Settings) — red and larger, only when set.
-  const care = customerCareNote(co.customer_care);
-  if (care) {
-    y += 0.6;
-    if (!dry) txt(doc, "•", X0 + PADX + 0.5, y, 8.25, { color: RED });
-    y += para(doc, care, X0 + PADX + 3, y, CONTENT_W - 2 * PADX - 3, 8.25, { bold: true, color: RED }, dry);
-  }
+
   y += 1.5;
   if (!dry) rule(doc, y);
 

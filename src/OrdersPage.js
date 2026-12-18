@@ -445,9 +445,8 @@ export function printSalesOrder(order, signatureDataUrl, co, branchName) {
     .notes ul { list-style: none; }
     .notes li { position: relative; padding-left: 12px; margin-bottom: 1px; font-size: 9px; line-height: 1.45; color: #374151; }
     .notes li:before { content: "•"; position: absolute; left: 2px; color: #9ca3af; }
-    /* Customer care line: the one note meant to stand out. */
-    .notes li.care { font-size: 11px; font-weight: 700; color: #b42318; margin-top: 2px; }
-    .notes li.care:before { color: #b42318; }
+    /* Customer care: its own row before Important Notes, meant to stand out. */
+    .care { padding: 5px 13px; background: #fef2f2; color: #b42318; font-size: 11px; font-weight: 700; line-height: 1.45; }
     .terms ol { padding-left: 15px; font-size: 8px; line-height: 1.4; color: #374151; }
     .terms li { margin-bottom: 1px; padding-left: 2px; }
     .ack { margin-top: 2px; font-size: 8.5px; font-style: italic; color: #475467; }
@@ -546,12 +545,12 @@ export function printSalesOrder(order, signatureDataUrl, co, branchName) {
           <div class="pf"><span class="lab">Paid Amount :</span><span class="line">RM ${money(deposit)}</span></div>
         </div>
       </div></div>
+      ${customerCareNote(COMPANY.customer_care) ? `<div class="blk care sec">${esc(customerCareNote(COMPANY.customer_care))}</div>` : ""}
       <div class="blk notes sec">
         <div class="h">Important Notes</div>
         <ul>
           <li>Full payment shall be made prior to delivery.</li>
           <li>Cheque to be crossed "A/C Payee Only", payable to ${esc(COMPANY.name)}.${COMPANY.bank ? ` Bank: ${esc(COMPANY.bank)}` : ""}</li>
-          ${customerCareNote(COMPANY.customer_care) ? `<li class="care">${esc(customerCareNote(COMPANY.customer_care))}</li>` : ""}
         </ul>
       </div>
       <div class="blk terms sec">
