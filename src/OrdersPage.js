@@ -9,7 +9,7 @@ import OrderNotes from "./OrderNotes";
 import ServiceCaseFormModal, { SERVICE_TYPES, TYPE_ICON, canChangeServiceRequest, deleteServiceRequest } from "./ServiceCaseFormModal";
 import { addDaysISO } from "./malaysiaDate";
 import { parseProofs, PaymentSummaryPanel, DepositEditModal, PaymentHistoryModal } from "./depositChange";
-import { PAYMENT_METHODS, SALES_ORDER_TERMS as TERMS, salesOrderFigures, soMoney } from "./salesOrderDoc";
+import { PAYMENT_METHODS, SALES_ORDER_TERMS as TERMS, salesOrderFigures, soMoney, customerCareNote } from "./salesOrderDoc";
 import ConfirmDeliveredItemsModal, { confirmEndpoints } from "./ConfirmDeliveredItemsModal";
 
 const API = process.env.REACT_APP_BOT_API || "https://vhaus-bot-production.up.railway.app";
@@ -313,7 +313,7 @@ function printDeliveryNote(doData, order, co) {
   printHtml(html);
 }
 
-function printSalesOrder(order, signatureDataUrl, co, branchName) {
+export function printSalesOrder(order, signatureDataUrl, co, branchName) {
   const COMPANY = co || DEFAULT_COMPANY;
   // Figures, item lines and the ticked payment option are shared with the
   // Download PDF (salesOrderDoc.js) so the two documents never disagree.
@@ -445,6 +445,9 @@ function printSalesOrder(order, signatureDataUrl, co, branchName) {
     .notes ul { list-style: none; }
     .notes li { position: relative; padding-left: 12px; margin-bottom: 1px; font-size: 9px; line-height: 1.45; color: #374151; }
     .notes li:before { content: "•"; position: absolute; left: 2px; color: #9ca3af; }
+    /* Customer care line: the one note meant to stand out. */
+    .notes li.care { font-size: 11px; font-weight: 700; color: #b42318; margin-top: 2px; }
+    .notes li.care:before { color: #b42318; }
     .terms ol { padding-left: 15px; font-size: 8px; line-height: 1.4; color: #374151; }
     .terms li { margin-bottom: 1px; padding-left: 2px; }
     .ack { margin-top: 2px; font-size: 8.5px; font-style: italic; color: #475467; }
@@ -548,6 +551,7 @@ function printSalesOrder(order, signatureDataUrl, co, branchName) {
         <ul>
           <li>Full payment shall be made prior to delivery.</li>
           <li>Cheque to be crossed "A/C Payee Only", payable to ${esc(COMPANY.name)}.${COMPANY.bank ? ` Bank: ${esc(COMPANY.bank)}` : ""}</li>
+          ${customerCareNote(COMPANY.customer_care) ? `<li class="care">${esc(customerCareNote(COMPANY.customer_care))}</li>` : ""}
         </ul>
       </div>
       <div class="blk terms sec">

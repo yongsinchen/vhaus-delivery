@@ -14,7 +14,7 @@
 // last page, like the print's `.closing { break-inside: avoid }`. One copy
 // only: the PDF is what gets sent to the customer. Chinese text renders via
 // the self-hosted Noto Sans SC subset (pdfFonts.js), fetched only on download.
-import { PAYMENT_METHODS, SALES_ORDER_TERMS, salesOrderFigures, soMoney } from "./salesOrderDoc";
+import { PAYMENT_METHODS, SALES_ORDER_TERMS, salesOrderFigures, soMoney, customerCareNote } from "./salesOrderDoc";
 import { clean, boldSafe, registerPdfFonts, loadPdfFonts } from "./pdfFonts";
 
 const PAGE_W = 210, PAGE_H = 297, MARGIN = 8;
@@ -269,6 +269,13 @@ function closing(doc, y0, order, co, fig, dry) {
   for (const n of notes) {
     if (!dry) txt(doc, "•", X0 + PADX + 0.5, y, 6.75, { color: [156, 163, 175] });
     y += para(doc, n, X0 + PADX + 3, y, CONTENT_W - 2 * PADX - 3, 6.75, { color: SOFT }, dry);
+  }
+  // Customer care line (Company Settings) — red and larger, only when set.
+  const care = customerCareNote(co.customer_care);
+  if (care) {
+    y += 0.6;
+    if (!dry) txt(doc, "•", X0 + PADX + 0.5, y, 8.25, { color: RED });
+    y += para(doc, care, X0 + PADX + 3, y, CONTENT_W - 2 * PADX - 3, 8.25, { bold: true, color: RED }, dry);
   }
   y += 1.5;
   if (!dry) rule(doc, y);

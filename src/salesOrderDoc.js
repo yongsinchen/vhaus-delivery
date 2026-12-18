@@ -20,6 +20,14 @@ export const SALES_ORDER_TERMS = [
   "The Company's total liability shall not exceed the purchase value of the goods. This agreement is governed by the laws of Malaysia.",
 ];
 
+// Important Notes: the company's own customer care line (Company Settings →
+// "Customer care contact"). Printed in red, larger, only when the company has
+// set a number — otherwise the notes are unchanged.
+export const customerCareNote = (contact) => {
+  const c = String(contact || "").trim();
+  return c ? `Your satisfaction matters to us. If any concern during or after delivery has not been resolved to your satisfaction, please reach our Customer Care team directly at ${c}.` : null;
+};
+
 export const soMoney = (v) => (v == null || v === "" ? "" : formatMoney(v));
 
 /**
