@@ -67,7 +67,7 @@ function FinancePage() {
     setLoading(true);
     const [agingRes, payRes] = await Promise.all([
       af(`${API}/aging-report?company_id=${companyId}`),
-      af(`${API}/payments?company_id=${companyId}&limit=all&include_deposits=1`), // every payment: date-range totals add up these rows
+      af(`${API}/payments?company_id=${companyId}&limit=1000000&include_deposits=1`), // every payment: date-range totals add up these rows (100,000+ = all; a large number so an older backend still answers)
     ]);
     const [agingData, payData] = await Promise.all([agingRes.json(), payRes.json()]);
     setAging(agingData);
