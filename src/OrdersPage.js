@@ -11,6 +11,7 @@ import { addDaysISO } from "./malaysiaDate";
 import { parseProofs, PaymentSummaryPanel, DepositEditModal, PaymentHistoryModal } from "./depositChange";
 import { PAYMENT_METHODS, SALES_ORDER_TERMS as TERMS, salesOrderFigures, soMoney, customerCareNote } from "./salesOrderDoc";
 import ConfirmDeliveredItemsModal, { confirmEndpoints } from "./ConfirmDeliveredItemsModal";
+import { fetchAllProducts } from "./fetchAllProducts";
 
 const API = process.env.REACT_APP_BOT_API || "https://vhaus-bot-production.up.railway.app";
 
@@ -158,6 +159,11 @@ const DEFAULT_COMPANY = {
 };
 
 const money = soMoney;
+// Is amount `a` larger than `b`? Compared in whole cents: decimal sums carry
+// float noise (399 + 35.91 = 434.90999999999997), which made a fully-paid
+// order's RM 434.91 deposit look larger than its RM 434.91 total ("Deposit
+// cannot exceed total").
+export const moneyExceeds = (a, b) => Math.round((Number(a) || 0) * 100) > Math.round((Number(b) || 0) * 100);
 
 // Order total and outstanding balance — same formula as the detail view.
 // sales_orders.deposit is the amount paid to date (kept in sync with payments).
@@ -1630,10 +1636,10 @@ function OrdersPage({ onNavigateToAmendments, editRequest, onEditRequestHandled,
     if (form.items.length === 0) { setFormError("Add at least one product"); return; }
     // Discount cannot exceed subtotal
     const calcSubtotal = form.items.reduce((s, it) => s + (Number(it.unit_price) || 0) * (Number(it.quantity) || 1), 0);
-    if ((Number(form.discount) || 0) > calcSubtotal) { setFormError("Discount cannot exceed subtotal (RM " + calcSubtotal.toFixed(2) + ")"); return; }
+    if (moneyExceeds(form.discount, calcSubtotal)) { setFormError("Discount cannot exceed subtotal (RM " + calcSubtotal.toFixed(2) + ")"); return; }
     // Deposit cannot exceed total
     const calcTotal = calcSubtotal - (Number(form.discount) || 0) + (form.gst_waived ? 0 : gstAmount);
-    if ((Number(form.deposit) || 0) > calcTotal) { setFormError("Deposit cannot exceed total (RM " + calcTotal.toFixed(2) + ")"); return; }
+    if (moneyExceeds(form.deposit, calcTotal)) { setFormError("Deposit cannot exceed total (RM " + calcTotal.toFixed(2) + ")"); return; }
     // Items with qty 0
     if (form.items.some(it => (Number(it.quantity) || 0) <= 0)) { setFormError("All items must have quantity > 0"); return; }
 
@@ -1808,13 +1814,11 @@ function OrdersPage({ onNavigateToAmendments, editRequest, onEditRequestHandled,
     const items = fullOrder.sales_order_items || fullOrder.items || [];
     // Fetch products and suppliers separately to avoid PostgREST join issues
     const headers = await authHeaders();
-    const [prodRes, supRes] = await Promise.all([
-      fetch(`${API}/products?company_id=${companyId}&limit=999`, { headers }),
+    const [allProducts, supRes] = await Promise.all([
+      fetchAllProducts(url => fetch(url, { headers }), `${API}/products?company_id=${companyId}`),
       fetch(`${API}/suppliers?company_id=${companyId}`, { headers }),
     ]);
-    const prodData = await prodRes.json();
     const supData = await supRes.json();
-    const allProducts = prodData.products || [];
     const supMap = new Map((supData.suppliers || []).map(s => [s.id, s]));
     const prodMap = new Map(allProducts.map(p => [p.id, p]));
     // Build name/code lookup for items without product_id

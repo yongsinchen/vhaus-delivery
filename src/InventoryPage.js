@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef , memo } from 
 import { useAuth, supabase } from "./AuthContext";
 import { useDebounce, useToast, useLoading } from "./UIComponents";
 import InventoryForecastView from "./InventoryForecastView";
+import { fetchAllProducts } from "./fetchAllProducts";
 
 const API = process.env.REACT_APP_BOT_API || "https://vhaus-bot-production.up.railway.app";
 const af = async (url, opts = {}) => { const { data } = await supabase.auth.getSession(); const token = data?.session?.access_token; const cid = localStorage.getItem("pulseActiveCompanyId"); return fetch(url, { ...opts, headers: { ...opts.headers, Authorization: `Bearer ${token}`, ...(cid && { "X-Company-ID": cid }) } }); };
@@ -71,9 +72,7 @@ function InventoryPage() {
 
   const loadProducts = useCallback(async () => {
     if (!companyId) return;
-    const res = await af(`${API}/products?company_id=${companyId}&limit=999&is_active=true`);
-    const d = await res.json();
-    setProducts(d.products || []);
+    setProducts(await fetchAllProducts(af, `${API}/products?company_id=${companyId}&is_active=true`));
   }, [companyId]);
 
   // Forecast (projection)
