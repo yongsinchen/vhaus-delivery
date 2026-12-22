@@ -1007,7 +1007,7 @@ function DoReviewItem({ item, orders, onResolve, onDismiss, onView, warehouses, 
 // ── Main App ──────────────────────────────────────────────────────
 export default function App() {
   const { user, signOut, can: legacyCan, canPerm, availableCompanies, activeCompanyId, activeRoleKey, switchCompany } = useAuth();
-  const { loading: authLoading } = useAuth();
+  const { loading: authLoading, profileError, retryProfile } = useAuth();
   const { withLoading } = useLoading();
   const toast = useToast();
   const can = canPerm || legacyCan;
@@ -1556,6 +1556,20 @@ export default function App() {
   // ── Auth guards ─────────────────────────────────────────────────
   if (window.location.pathname === "/reset-password") return <ResetPasswordPage />;
   if (authLoading) return <FullPageLoader message="Loading PulseOS…" subtext="Preparing your workspace" />;
+  // Logged in, but the server could not be reached (restarting / weak signal):
+  // offer Retry — showing the login page here used to look like being logged
+  // out, and signing in again did nothing.
+  if (!user && profileError) return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+      <div className="text-center bg-white rounded-2xl shadow p-8 max-w-sm w-full" data-testid="profile-retry">
+        <div className="text-4xl mb-3">📡</div>
+        <p className="text-gray-800 font-semibold mb-1">{profileError}</p>
+        <p className="text-sm text-gray-500 mb-5">You are still signed in. Check the connection and try again.</p>
+        <button onClick={retryProfile} className="w-full bg-violet-600 text-white px-4 py-2.5 rounded-xl text-sm font-medium mb-2">Retry</button>
+        <button onClick={signOut} className="w-full text-gray-500 text-sm py-2">Sign out</button>
+      </div>
+    </div>
+  );
   if (!user) return <LoginPage />;
   if (switchingCompany) return <FullPageLoader message="Switching company…" subtext="Loading data for the selected company" />;
   if (loading) return <FullPageLoader message="Fetching your data…" subtext="Loading orders and deliveries" />;

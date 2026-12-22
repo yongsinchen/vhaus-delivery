@@ -97,6 +97,29 @@ export const canSeeOrder = (user, order) => {
 const API = process.env.REACT_APP_BOT_API || "https://vhaus-bot-production.up.railway.app";
 
 // ── Auth Provider ─────────────────────────────────────────────────
+// GET /auth/profile with a time limit and a short retry. A server that is
+// restarting (deploy), cold or briefly unreachable answers with a network
+// error / 5xx / nothing at all — try again a couple of times before giving up,
+// and never wait forever (it used to: the boot screen could hang for good).
+export const PROFILE_TIMEOUT_MS = 15000;
+export const PROFILE_RETRY_DELAYS_MS = [1000, 3000];
+async function fetchProfileWithRetry(headers, { timeoutMs = PROFILE_TIMEOUT_MS, delays = PROFILE_RETRY_DELAYS_MS } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(`${API}/auth/profile`, { headers, ...(ctrl ? { signal: ctrl.signal } : {}) });
+      if (res.status >= 500) throw new Error(`server ${res.status}`);
+      return res;
+    } catch (e) {
+      if (attempt >= delays.length) throw e;
+      await new Promise(r => setTimeout(r, delays[attempt]));
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [user, setUser] = useState(null);
@@ -105,6 +128,10 @@ export function AuthProvider({ children }) {
   const [activeCompanyId, setActiveCompanyId] = useState(() => readStoredCompanyId());
   const [activeRoleKey, setActiveRoleKey] = useState(null);
   const [permissions, setPermissions] = useState({});
+  // The session is valid but the profile could not be loaded (server restarting,
+  // weak connection, timeout). Shown as "Can't reach PulseOS — Retry", never as
+  // the login page — the user IS logged in.
+  const [profileError, setProfileError] = useState(null);
 
   const userRef = useRef(null);
   useEffect(() => { userRef.current = user; }, [user]);
@@ -163,18 +190,22 @@ export function AuthProvider({ children }) {
     return perms.length > 0;
   };
 
-  const loadUserProfile = async (authUser) => {
+  // `token` comes from the session the caller already holds — never awaited
+  // from supabase.auth inside its own onAuthStateChange callback (that can
+  // dead-lock the auth client and freeze the boot screen).
+  const loadUserProfile = async (authUser, token) => {
     loadedUserIdRef.current = authUser?.id ?? null;
+    setProfileError(null);
     if (!authUser) { setUser(null); setPermissions(new Set()); setActiveRoleKey(null); setAvailableCompanies([]); setLoading(false); return; }
     // First sign-in / initial boot: flip loading back on so the app shows the
     // boot screen instead of a frozen login page. Skip on token refresh
     // (user already loaded) to avoid flashing the loader mid-session.
     if (!userRef.current) setLoading(true);
     try {
-      const token = (await supabase.auth.getSession()).data?.session?.access_token || "";
-      const headers = { Authorization: `Bearer ${token}` };
+      const tok = token || (await supabase.auth.getSession()).data?.session?.access_token || "";
+      const headers = { Authorization: `Bearer ${tok}` };
       if (activeCompanyId) headers["X-Company-ID"] = activeCompanyId;
-      const res = await fetch(`${API}/auth/profile`, { headers });
+      const res = await fetchProfileWithRetry(headers);
       if (!res.ok) {
         console.error("Profile fetch failed:", res.status);
         if (res.status === 403 && activeCompanyId) {
@@ -182,9 +213,11 @@ export function AuthProvider({ children }) {
           console.warn("Clearing stale company ID and retrying profile");
           localStorage.removeItem("pulseActiveCompanyId");
           setActiveCompanyId(null);
-          const retry = await fetch(`${API}/auth/profile`, { headers: { Authorization: `Bearer ${token}` } });
+          const retry = await fetchProfileWithRetry({ Authorization: `Bearer ${tok}` });
           if (retry.ok) { const d = await retry.json(); setUser({ ...d, email: authUser.email }); if (!applyProfileAuth(d)) setTimeout(loadPermissions, 100); setLoading(false); return; }
         }
+        // 401 / 403 / 404: the account really can't use the app → login page.
+        loadedUserIdRef.current = null;
         setUser(null); setLoading(false); return;
       }
       const data = await res.json();
@@ -192,10 +225,23 @@ export function AuthProvider({ children }) {
       // Empty/malformed effectivePermissions -> canonical server refresh
       if (!applyProfileAuth(data)) setTimeout(loadPermissions, 100);
     } catch (e) {
+      // Server unreachable / restarting / timed out after the retries. The
+      // session is still valid, so this is NOT "logged out": show Retry, and
+      // forget the loaded user so a fresh sign-in event reloads the profile
+      // (it used to be ignored — the login page then hung on "Signing you in…").
       console.error("loadUserProfile error:", e);
+      loadedUserIdRef.current = null;
       setUser(null);
+      setProfileError("Can't reach the PulseOS server right now.");
     }
     setLoading(false);
+  };
+
+  const retryProfile = async () => {
+    const { data } = await supabase.auth.getSession();
+    const s = data?.session || null;
+    setSession(s);
+    await loadUserProfile(s?.user ?? null, s?.access_token);
   };
 
   const switchCompany = async (companyId) => {
@@ -218,8 +264,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
-      loadUserProfile(session?.user ?? null);
-    });
+      loadUserProfile(session?.user ?? null, session?.access_token);
+    }).catch(e => { console.error("getSession error:", e); setLoading(false); });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
         // Redirect to password reset page
@@ -237,8 +283,12 @@ export function AuthProvider({ children }) {
       if ((event === "TOKEN_REFRESHED" || event === "SIGNED_IN") && newUserId && newUserId === loadedUserIdRef.current) {
         return;
       }
-      setSession(session);
-      loadUserProfile(session?.user ?? null);
+      // Deferred out of the auth callback (supabase-js: awaiting auth calls
+      // inside onAuthStateChange can dead-lock); the session's own token is used.
+      setTimeout(() => {
+        setSession(session);
+        loadUserProfile(session?.user ?? null, session?.access_token);
+      }, 0);
     });
     return () => subscription.unsubscribe();
   }, []); // eslint-disable-line
@@ -288,7 +338,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider value={{
-      session, user, loading, signIn, signOut,
+      session, user, loading, signIn, signOut, profileError, retryProfile,
       can: (action) => can(user, action),
       canPerm,
       canSeeOrder: (order) => canSeeOrder(user, order),
